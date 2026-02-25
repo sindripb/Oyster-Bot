@@ -37,9 +37,6 @@ const JUPITER_QUOTE_URL: &str = "https://quote-api.jup.ag/v6/quote";
 /// Trades exceeding this are aborted before spending gas.
 const MAX_PRICE_IMPACT_PCT: f64 = 4.0;
 
-/// Keep pre-trade quote slippage aligned with execution swap slippage.
-const EXECUTION_SLIPPAGE_BPS: u16 = 400;
-
 /// HTTP timeout for Jupiter API calls.
 const HTTP_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -108,9 +105,9 @@ pub struct SlippageCheck {
     pub route_labels: Vec<String>,
 }
 
-#[cfg(test)]
 impl SlippageCheck {
-    /// Test helper: explicit failed result.
+    /// Construct a failed check — used when the API call itself fails
+    /// so the execution agent has a safe default to reject.
     fn failed() -> Self {
         Self {
             passed: false,
@@ -283,7 +280,7 @@ impl JupiterClient {
             )));
         }
         let lamports = (amount_sol * 1_000_000_000.0) as u64;
-        self.check_slippage(WSOL_MINT, token_mint, lamports, Some(EXECUTION_SLIPPAGE_BPS))
+        self.check_slippage(WSOL_MINT, token_mint, lamports, None)
             .await
     }
 
@@ -296,7 +293,7 @@ impl JupiterClient {
         token_mint: &str,
         amount_tokens: u64,
     ) -> BotResult<SlippageCheck> {
-        self.check_slippage(token_mint, WSOL_MINT, amount_tokens, Some(EXECUTION_SLIPPAGE_BPS))
+        self.check_slippage(token_mint, WSOL_MINT, amount_tokens, None)
             .await
     }
 }

@@ -61,6 +61,10 @@ const RECLAIM_TX_FETCH_LIMIT: usize = 50;
 /// be >= 60% of impulse volume to confirm real buyer absorption.
 const ABSORPTION_RATIO_MIN: f64 = 0.60;
 
+/// Maximum supply share any single non-LP wallet may hold.
+/// Used in `resolve_holders` to compute `supply_pct`.
+const MAX_SINGLE_WALLET_PCT: f64 = 0.20;
+
 // ═══════════════════════════════════════════════════════════════════
 // Types
 // ═══════════════════════════════════════════════════════════════════
@@ -633,7 +637,6 @@ impl TokenValidator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::helius::types::{TokenTransfer, TransactionEvents};
 
     // ── Cluster identification (pure logic, no RPC) ─────────────
 

@@ -151,8 +151,8 @@ impl JupiterPriceProvider {
 impl PriceProvider for JupiterPriceProvider {
     async fn get_price_sol(&self, mint: &Pubkey) -> BotResult<Option<f64>> {
         let url = format!(
-            "https://api.jup.ag/price/v2?ids={}&vsToken=So11111111111111111111111111111111111111112",
-            mint
+            "https://lite-api.jup.ag/price/v3?ids={},So11111111111111111111111111111111111111112",
+            mint,
         );
 
         let resp = self.http.get(&url).send().await.map_err(|e| {
@@ -167,20 +167,30 @@ impl PriceProvider for JupiterPriceProvider {
             BotError::Serialization(format!("jupiter price json: {e}"))
         })?;
 
-        let price = body
-            .get("data")
-            .and_then(|d| d.get(&mint.to_string()))
-            .and_then(|token| token.get("price"))
-            .and_then(|p| p.as_str())
-            .and_then(|s| s.parse::<f64>().ok());
+        let mint_key = mint.to_string();
+        let token_usd = body
+            .get(&mint_key)
+            .and_then(|token| token.get("usdPrice"))
+            .and_then(|p| if let Some(s) = p.as_str() { s.parse::<f64>().ok() } else { p.as_f64() });
+        let sol_usd = body
+            .get("So11111111111111111111111111111111111111112")
+            .and_then(|sol| sol.get("usdPrice"))
+            .and_then(|p| if let Some(s) = p.as_str() { s.parse::<f64>().ok() } else { p.as_f64() });
 
-        match price {
-            Some(p) if p.is_finite() && p > 0.0 => Ok(Some(p)),
-            Some(p) => {
-                warn!(mint = %mint, price = p, "invalid price from Jupiter — treating as unavailable");
+        match (token_usd, sol_usd) {
+            (Some(token), Some(sol)) if token.is_finite() && token > 0.0 && sol.is_finite() && sol > 0.0 => {
+                Ok(Some(token / sol))
+            }
+            (Some(token), Some(sol)) => {
+                warn!(
+                    mint = %mint,
+                    token_usd = token,
+                    sol_usd = sol,
+                    "invalid price from Jupiter — treating as unavailable"
+                );
                 Ok(None)
             }
-            None => Ok(None),
+            _ => Ok(None),
         }
     }
 }

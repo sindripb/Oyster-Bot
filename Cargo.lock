@@ -470,7 +470,6 @@ dependencies = [
  "tokio-tungstenite",
  "tonic",
  "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]

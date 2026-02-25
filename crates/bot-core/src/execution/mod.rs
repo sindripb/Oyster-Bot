@@ -7,6 +7,7 @@
 pub mod jupiter;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use solana_sdk::pubkey::Pubkey;
 use tokio::sync::{broadcast, mpsc, Mutex};
@@ -40,6 +41,9 @@ const INITIAL_STOP_LOSS_PCT: f64 = 0.12;
 
 /// Minimum Jito tip in lamports.
 const MIN_JITO_TIP_LAMPORTS: u64 = 200_000; // 0.0002 SOL
+
+/// Maximum time to wait for bundle confirmation.
+const BUNDLE_CONFIRM_TIMEOUT: Duration = Duration::from_secs(30);
 
 // ═══════════════════════════════════════════════════════════════════
 // Bundle Submitter Trait

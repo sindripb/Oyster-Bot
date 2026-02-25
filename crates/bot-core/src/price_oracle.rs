@@ -31,9 +31,8 @@ use crate::error::{BotError, BotResult};
 // Configuration
 // ═══════════════════════════════════════════════════════════════════
 
-const JUPITER_PRICE_URL: &str = "https://api.jup.ag/price/v2";
+const JUPITER_PRICE_URL: &str = "https://lite-api.jup.ag/price/v3";
 const SOL_MINT: &str = "So11111111111111111111111111111111111111112";
-const USDC_MINT: &str = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 
 const POLL_INTERVAL: Duration = Duration::from_secs(10);
 const HTTP_TIMEOUT: Duration = Duration::from_secs(5);
@@ -179,10 +178,7 @@ pub async fn run_price_oracle(oracle: SolPriceOracle) -> BotResult<()> {
 
 /// Fetch the current SOL/USD price from Jupiter Price API v2.
 async fn fetch_sol_price(http: &Client) -> BotResult<f64> {
-    let url = format!(
-        "{}?ids={}&vsToken={}",
-        JUPITER_PRICE_URL, SOL_MINT, USDC_MINT
-    );
+    let url = format!("{}?ids={}", JUPITER_PRICE_URL, SOL_MINT);
 
     let resp = http
         .get(&url)
@@ -201,18 +197,20 @@ async fn fetch_sol_price(http: &Client) -> BotResult<f64> {
         BotError::Serialization(format!("jupiter price json: {e}"))
     })?;
 
-    let price_str = body
-        .get("data")
-        .and_then(|d| d.get(SOL_MINT))
-        .and_then(|sol| sol.get("price"))
-        .and_then(|p| p.as_str())
+    let price_val = body
+        .get(SOL_MINT)
+        .and_then(|sol| sol.get("usdPrice"))
         .ok_or_else(|| BotError::RpcRequest(
             "SOL price not found in Jupiter response".into()
         ))?;
 
-    let price: f64 = price_str.parse().map_err(|e| {
-        BotError::Serialization(format!("SOL price parse: {e}"))
-    })?;
+    let price: f64 = if let Some(s) = price_val.as_str() {
+        s.parse().map_err(|e| BotError::Serialization(format!("SOL price parse: {e}")))?
+    } else if let Some(n) = price_val.as_f64() {
+        n
+    } else {
+        return Err(BotError::Serialization("SOL price has invalid type".into()));
+    };
 
     if !price.is_finite() {
         return Err(BotError::RpcRequest(format!(

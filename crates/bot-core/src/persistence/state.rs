@@ -31,7 +31,6 @@ use crate::error::{BotError, BotResult};
 // ═══════════════════════════════════════════════════════════════════
 
 const DEFAULT_STATE_FILE: &str = "bot_state.json";
-const BACKUP_STATE_FILE_EXT: &str = "json.bak";
 
 /// Hard ceiling on SOL risked in a single trade. Prevents a bug in
 /// position sizing from draining the wallet in one shot.
@@ -141,7 +140,6 @@ impl StateManager {
         std::fs::create_dir_all(state_dir)?;
 
         let path = state_dir.join(DEFAULT_STATE_FILE);
-        let backup_path = path.with_extension(BACKUP_STATE_FILE_EXT);
         let state = if path.exists() {
             match Self::load_from_disk(&path) {
                 Ok(s) => s,
@@ -155,27 +153,6 @@ impl StateManager {
                     if let Err(rename_err) = std::fs::rename(&path, &backup) {
                         warn!(error = %rename_err, "failed to rename corrupt state file");
                     }
-                    BotState::default()
-                }
-            }
-        } else if backup_path.exists() {
-            warn!(
-                path = %path.display(),
-                backup = %backup_path.display(),
-                "primary state missing — attempting recovery from backup"
-            );
-            match Self::load_from_disk(&backup_path) {
-                Ok(s) => {
-                    // Best-effort restore of primary state file name.
-                    let _ = std::fs::rename(&backup_path, &path);
-                    s
-                }
-                Err(e) => {
-                    error!(
-                        error = %e,
-                        backup = %backup_path.display(),
-                        "backup state corrupted — starting fresh"
-                    );
                     BotState::default()
                 }
             }
@@ -219,31 +196,12 @@ impl StateManager {
         std::fs::write(&tmp_path, json.as_bytes())?;
 
         // On Windows, rename fails if the target already exists.
-        // Create a backup first and attempt rollback on failure.
-        // On POSIX this branch is skipped because rename is atomic.
+        // Remove the target first, accepting a small window of
+        // non-atomicity. On POSIX this is a no-op (rename is atomic).
         if cfg!(windows) && self.path.exists() {
-            let backup_path = self.path.with_extension(BACKUP_STATE_FILE_EXT);
-            if let Err(e) = std::fs::copy(&self.path, &backup_path) {
-                warn!(error = %e, "failed to create state backup before replace");
-            }
-
-            if let Err(e) = std::fs::remove_file(&self.path) {
-                let _ = std::fs::remove_file(&tmp_path);
-                return Err(BotError::Io(e));
-            }
-
-            if let Err(e) = std::fs::rename(&tmp_path, &self.path) {
-                // Best-effort rollback from backup if replacement failed.
-                if backup_path.exists() {
-                    let _ = std::fs::rename(&backup_path, &self.path);
-                }
-                return Err(BotError::Io(e));
-            }
-
-            let _ = std::fs::remove_file(&backup_path);
-        } else {
-            std::fs::rename(&tmp_path, &self.path)?;
+            let _ = std::fs::remove_file(&self.path);
         }
+        std::fs::rename(&tmp_path, &self.path)?;
 
         debug!(
             positions = self.state.active_positions.len(),
@@ -586,13 +544,9 @@ mod tests {
     use chrono::NaiveDate;
 
     fn temp_state_dir() -> PathBuf {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
         let dir = std::env::temp_dir()
             .join("oyster_bot_test")
-            .join(format!("state_{}_{}", std::process::id(), nanos));
+            .join(format!("state_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir
     }

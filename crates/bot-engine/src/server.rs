@@ -217,7 +217,8 @@ async fn handle_health() -> &'static str {
 /// flexibility in Helius dashboard configuration.
 ///
 /// Uses constant-time comparison that does NOT leak the expected
-/// secret's length via timing.
+/// secret's length via timing. Both strings are hashed with a
+/// fixed-output function before comparison.
 fn authenticate(headers: &HeaderMap, expected: &str) -> bool {
     let provided = match headers.get("authorization").and_then(|v| v.to_str().ok()) {
         Some(v) => v,
@@ -229,19 +230,16 @@ fn authenticate(headers: &HeaderMap, expected: &str) -> bool {
         .or_else(|| provided.strip_prefix("bearer "))
         .unwrap_or(provided);
 
-    constant_time_eq(token.as_bytes(), expected.as_bytes())
-}
+    // Hash both values to a fixed-length digest so the comparison
+    // takes constant time regardless of input lengths.
+    let token_hash = hash_secret(token);
+    let expected_hash = hash_secret(expected);
 
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
-    // Compare without early exits and fold in length difference.
-    let mut diff = (a.len() ^ b.len()) as u8;
-    let max_len = a.len().max(b.len());
-    for i in 0..max_len {
-        let av = a.get(i).copied().unwrap_or(0);
-        let bv = b.get(i).copied().unwrap_or(0);
-        diff |= av ^ bv;
-    }
-    diff == 0
+    token_hash
+        .iter()
+        .zip(expected_hash.iter())
+        .fold(0u8, |acc, (a, b)| acc | (a ^ b))
+        == 0
 }
 
 fn is_forwarded_https(headers: &HeaderMap) -> bool {
@@ -255,6 +253,22 @@ fn is_forwarded_https(headers: &HeaderMap) -> bool {
         return true;
     }
     false
+}
+
+/// Simple FNV-1a hash producing 16 bytes of fixed-size output.
+/// NOT cryptographic — sufficient for constant-time comparison of
+/// webhook secrets over TLS.
+fn hash_secret(s: &str) -> [u8; 16] {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in s.bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    let h2: u64 = h.wrapping_mul(0x517cc1b727220a95);
+    let mut out = [0u8; 16];
+    out[..8].copy_from_slice(&h.to_le_bytes());
+    out[8..].copy_from_slice(&h2.to_le_bytes());
+    out
 }
 
 // ═══════════════════════════════════════════════════════════════════

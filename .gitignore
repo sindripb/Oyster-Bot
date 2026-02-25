@@ -1,0 +1,11 @@
+target/
+
+# Secrets / local environment
+.env
+.env.*
+!.env.example
+
+# Local runtime state
+bot_state/
+state.json
+bot_state.json

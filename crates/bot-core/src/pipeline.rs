@@ -265,30 +265,36 @@ impl PipelineAgent {
 
         let mint = token_mint?;
 
-        // Require a candidate account to touch BOTH the target mint and WSOL
-        // within token balance changes. This is stricter than the previous
-        // fallback and avoids selecting unrelated accounts as pools.
-        let pool = event.account_data.iter()
-            .find(|entry| {
-                if entry.account == mint || entry.account == WSOL || entry.account == RAYDIUM_AMM_V4 {
-                    return false;
-                }
-                let has_mint = entry.token_balance_changes.iter().any(|c| c.mint == mint);
-                let has_wsol = entry.token_balance_changes.iter().any(|c| c.mint == WSOL);
-                has_mint && has_wsol && entry.native_balance_change != 0
-            })
-            .or_else(|| {
-                event.account_data.iter().find(|entry| {
-                    if entry.account == mint || entry.account == WSOL || entry.account == RAYDIUM_AMM_V4 {
-                        return false;
-                    }
-                    let has_mint = entry.token_balance_changes.iter().any(|c| c.mint == mint);
-                    let has_wsol = entry.token_balance_changes.iter().any(|c| c.mint == WSOL);
-                    has_mint && has_wsol
-                })
-            })
-            .map(|entry| entry.account.clone())?;
+        // Try to find a Raydium AMM account in the transaction accounts.
+        // Helius Enhanced Transactions include account_data with involved accounts.
+        let mut pool_address: Option<String> = None;
 
+        for entry in &event.account_data {
+            // Heuristic: if an account has both native and token balance changes
+            // and its address is not the mint itself, it's likely the pool.
+            if entry.account != mint
+                && !entry.token_balance_changes.is_empty()
+                && entry.native_balance_change != 0
+            {
+                pool_address = Some(entry.account.clone());
+                break;
+            }
+        }
+
+        // Fallback: use the first account that isn't the mint or a known program
+        if pool_address.is_none() {
+            for entry in &event.account_data {
+                if entry.account != mint
+                    && entry.account != WSOL
+                    && entry.account != RAYDIUM_AMM_V4
+                {
+                    pool_address = Some(entry.account.clone());
+                    break;
+                }
+            }
+        }
+
+        let pool = pool_address?;
         Some((mint, pool))
     }
 
