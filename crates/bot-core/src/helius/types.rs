@@ -124,29 +124,95 @@ pub struct TransactionEvents {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SwapEvent {
-    pub native_input: Option<SwapLeg>,
-    pub native_output: Option<SwapLeg>,
+    pub native_input: Option<SwapNativeLeg>,
+    pub native_output: Option<SwapNativeLeg>,
     #[serde(default)]
-    pub token_inputs: Vec<SwapLeg>,
+    pub token_inputs: Vec<SwapTokenLeg>,
     #[serde(default)]
-    pub token_outputs: Vec<SwapLeg>,
+    pub token_outputs: Vec<SwapTokenLeg>,
+    #[serde(default)]
+    pub native_fees: Vec<SwapNativeLeg>,
+    #[serde(default)]
+    pub token_fees: Vec<SwapTokenLeg>,
+    #[serde(default)]
     pub inner_swaps: Option<Vec<InnerSwap>>,
 }
 
+/// Native SOL leg of a swap (amount is a lamport string from Helius).
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct SwapLeg {
+pub struct SwapNativeLeg {
     pub account: String,
-    pub mint: Option<String>,
+    #[serde(deserialize_with = "deserialize_string_or_f64")]
     pub amount: f64,
+}
+
+/// Token leg of a swap (Helius Enhanced Transaction format).
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SwapTokenLeg {
+    pub user_account: String,
+    pub token_account: String,
+    pub raw_token_amount: RawTokenAmount,
+    pub mint: String,
+}
+
+impl SwapTokenLeg {
+    pub fn amount(&self) -> f64 {
+        self.raw_token_amount
+            .token_amount
+            .parse::<f64>()
+            .unwrap_or(0.0)
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InnerSwap {
     pub program_id: String,
-    pub token_inputs: Vec<SwapLeg>,
-    pub token_outputs: Vec<SwapLeg>,
+    #[serde(default)]
+    pub token_inputs: Vec<SwapTokenLeg>,
+    #[serde(default)]
+    pub token_outputs: Vec<SwapTokenLeg>,
+    #[serde(default)]
+    pub native_input: Option<SwapNativeLeg>,
+    #[serde(default)]
+    pub native_output: Option<SwapNativeLeg>,
+}
+
+fn deserialize_string_or_f64<'de, D>(deserializer: D) -> Result<f64, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::de;
+
+    struct StringOrF64;
+
+    impl<'de> de::Visitor<'de> for StringOrF64 {
+        type Value = f64;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("a number or numeric string")
+        }
+
+        fn visit_f64<E: de::Error>(self, v: f64) -> Result<f64, E> {
+            Ok(v)
+        }
+
+        fn visit_u64<E: de::Error>(self, v: u64) -> Result<f64, E> {
+            Ok(v as f64)
+        }
+
+        fn visit_i64<E: de::Error>(self, v: i64) -> Result<f64, E> {
+            Ok(v as f64)
+        }
+
+        fn visit_str<E: de::Error>(self, v: &str) -> Result<f64, E> {
+            v.parse::<f64>().map_err(de::Error::custom)
+        }
+    }
+
+    deserializer.deserialize_any(StringOrF64)
 }
 
 // ═══════════════════════════════════════════════════════════════════

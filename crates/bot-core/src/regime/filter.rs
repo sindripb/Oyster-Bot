@@ -279,7 +279,7 @@ impl RegimeFilter {
             let input_value = swap
                 .token_inputs
                 .iter()
-                .map(|leg| leg.amount)
+                .map(|leg| leg.amount())
                 .sum::<f64>()
                 + swap
                     .native_input
@@ -290,7 +290,7 @@ impl RegimeFilter {
             let output_value = swap
                 .token_outputs
                 .iter()
-                .map(|leg| leg.amount)
+                .map(|leg| leg.amount())
                 .sum::<f64>()
                 + swap
                     .native_output

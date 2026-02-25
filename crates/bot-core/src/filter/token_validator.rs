@@ -31,7 +31,7 @@ use crate::error::BotResult;
 use crate::helius::client::HeliusClient;
 use crate::helius::types::{
     EnhancedTransaction, FundingEvent, LargestAccountEntry,
-    ResolvedHolder,
+    ResolvedHolder, TokenTransfer, TransactionEvents,
 };
 
 // ═══════════════════════════════════════════════════════════════════
