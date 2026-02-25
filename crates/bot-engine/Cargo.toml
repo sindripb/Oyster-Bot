@@ -1,0 +1,21 @@
+[package]
+name = "bot-engine"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "oyster-bot"
+path = "src/main.rs"
+
+[dependencies]
+bot-core           = { path = "../bot-core" }
+solana-sdk         = { workspace = true }
+tokio              = { workspace = true }
+tracing            = { workspace = true }
+tracing-subscriber = { workspace = true }
+serde_json         = { workspace = true }
+axum               = "0.8"
+async-trait        = "0.1"
