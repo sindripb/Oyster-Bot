@@ -166,18 +166,23 @@ impl SwapTokenLeg {
     }
 }
 
+/// Inner swap steps use a different token leg schema from the top-level
+/// swap event — they follow the TokenTransfer format rather than the
+/// SwapTokenLeg format. We deserialize as opaque JSON since this data
+/// is not consumed by the regime filter or any other agent.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InnerSwap {
+    #[serde(default)]
     pub program_id: String,
     #[serde(default)]
-    pub token_inputs: Vec<SwapTokenLeg>,
+    pub token_inputs: Vec<serde_json::Value>,
     #[serde(default)]
-    pub token_outputs: Vec<SwapTokenLeg>,
+    pub token_outputs: Vec<serde_json::Value>,
     #[serde(default)]
-    pub native_input: Option<SwapNativeLeg>,
+    pub native_input: Option<serde_json::Value>,
     #[serde(default)]
-    pub native_output: Option<SwapNativeLeg>,
+    pub native_output: Option<serde_json::Value>,
 }
 
 fn deserialize_string_or_f64<'de, D>(deserializer: D) -> Result<f64, D::Error>
